@@ -13,6 +13,8 @@ VALID_IMAGE_FORMATS = ("jpg", "jpeg", "png")
 VALID_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 VALID_DOMAINS = ("efootball", "real_broadcast")
 VALID_PROCESS_STATES = ("active_gameplay", "uncertain", "non_gameplay")
+VALID_TRACKERS = ("bytetrack",)
+VALID_UNCERTAIN_POLICIES = ("track_without_new", "track_normally", "pause_and_keep")
 
 
 class ConfigError(ValueError):
@@ -148,6 +150,40 @@ class EvaluationConfig:
 
 
 @dataclass
+class TrackingConfig:
+    tracker: str = "bytetrack"
+    # Classes to track (keep strictly "person" in M3; ball tracking deferred)
+    track_class_names: list[str] = field(default_factory=lambda: ["person"])
+    use_hud_filtered: bool = False
+    # Two-stage ByteTrack confidence thresholds
+    track_high_thresh: float = 0.5
+    track_low_thresh: float = 0.25
+    new_track_thresh: float = 0.55
+    # Association IoU thresholds (converted to cost = 1 - IoU; match if IoU >= thresh)
+    match_iou_thresh: float = 0.25
+    second_match_iou_thresh: float = 0.15
+    unconfirmed_match_iou_thresh: float = 0.20
+    # Lifecycle
+    min_hits: int = 3
+    # Time-based lost-track buffer (seconds), converted using actual processing FPS + timestamps
+    track_buffer_sec: float = 1.0
+    # Scene boundary handling
+    max_frame_gap: int = 3
+    reset_on_scene_cut: bool = True
+    uncertain_policy: str = "track_without_new"
+    max_uncertain_duration_sec: float = 2.0
+    # Output & visualization
+    export_csv: bool = True
+    include_lost_in_jsonl: bool = True
+    include_lost_in_csv: bool = False
+    save_annotated_video: bool = True
+    annotated_video_filename: str = "tracked_preview.mp4"
+    annotated_max_frames: int | None = 900
+    trail_length: int = 30
+    draw_lost_tracks: bool = False
+
+
+@dataclass
 class MatchVisionConfig:
     paths: PathsConfig = field(default_factory=PathsConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
@@ -158,6 +194,7 @@ class MatchVisionConfig:
     scene_filter: SceneFilterConfig = field(default_factory=SceneFilterConfig)
     detection: DetectionConfig = field(default_factory=DetectionConfig)
     evaluation: EvaluationConfig = field(default_factory=EvaluationConfig)
+    tracking: TrackingConfig = field(default_factory=TrackingConfig)
 
     def validate(self) -> None:
         """Validate configuration values and raise ConfigError on invalid entries."""
@@ -277,6 +314,34 @@ class MatchVisionConfig:
         if not (0.0 < self.evaluation.iou_threshold <= 1.0):
             raise ConfigError("evaluation.iou_threshold must be in (0, 1].")
 
+        # Tracking validation
+        if self.tracking.tracker not in VALID_TRACKERS:
+            raise ConfigError(
+                f"Invalid tracking.tracker '{self.tracking.tracker}'. "
+                f"Expected one of {VALID_TRACKERS}."
+            )
+        if not (0.0 <= self.tracking.track_low_thresh <= self.tracking.track_high_thresh <= 1.0):
+            raise ConfigError(
+                "tracking thresholds must satisfy 0 <= track_low_thresh <= track_high_thresh <= 1."
+            )
+        if not (0.0 <= self.tracking.new_track_thresh <= 1.0):
+            raise ConfigError("tracking.new_track_thresh must be in [0, 1].")
+        if self.tracking.min_hits < 1:
+            raise ConfigError("tracking.min_hits must be >= 1.")
+        if self.tracking.track_buffer_sec < 0.0:
+            raise ConfigError("tracking.track_buffer_sec must be >= 0.")
+        if self.tracking.max_frame_gap < 1:
+            raise ConfigError("tracking.max_frame_gap must be >= 1.")
+        if self.tracking.uncertain_policy not in VALID_UNCERTAIN_POLICIES:
+            raise ConfigError(
+                f"Invalid tracking.uncertain_policy '{self.tracking.uncertain_policy}'. "
+                f"Expected one of {VALID_UNCERTAIN_POLICIES}."
+            )
+        if self.tracking.max_uncertain_duration_sec < 0.0:
+            raise ConfigError("tracking.max_uncertain_duration_sec must be >= 0.")
+        if self.tracking.trail_length < 0:
+            raise ConfigError("tracking.trail_length must be >= 0.")
+
 
 def _section(raw: dict[str, Any], key: str) -> dict[str, Any]:
     value = raw.get(key, {})
@@ -321,6 +386,7 @@ def load_config(config_path: str | Path) -> MatchVisionConfig:
         "scene_filter",
         "detection",
         "evaluation",
+        "tracking",
     }
     unknown_sections = set(raw.keys()) - allowed_sections
     if unknown_sections:
@@ -367,6 +433,7 @@ def load_config(config_path: str | Path) -> MatchVisionConfig:
         scene_filter=_build_dataclass(SceneFilterConfig, sf_raw, "scene_filter"),
         detection=_build_dataclass(DetectionConfig, det_raw, "detection"),
         evaluation=_build_dataclass(EvaluationConfig, _section(raw, "evaluation"), "evaluation"),
+        tracking=_build_dataclass(TrackingConfig, _section(raw, "tracking"), "tracking"),
     )
     config.validate()
     return config
