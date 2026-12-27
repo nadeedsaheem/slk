@@ -6,11 +6,13 @@ from matchvision.ingestion.frame_extractor import (
     assess_frame_quality,
     compute_sample_indices,
     extract_and_check_frames,
+    group_contiguous_records,
 )
 from matchvision.ingestion.inspector import inspect_video
 from matchvision.ingestion.models import (
     FrameAnomalyRecord,
     FrameSample,
+    FrameSegment,
     InspectionReport,
     VideoMetadata,
 )
@@ -20,6 +22,7 @@ __all__ = [
     "FrameAnomalyRecord",
     "FrameExtractionResult",
     "FrameSample",
+    "FrameSegment",
     "InspectionReport",
     "VideoMetadata",
     "VideoReadError",
@@ -28,5 +31,6 @@ __all__ = [
     "assess_frame_quality",
     "compute_sample_indices",
     "extract_and_check_frames",
+    "group_contiguous_records",
     "inspect_video",
 ]

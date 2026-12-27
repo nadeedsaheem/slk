@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 
 from matchvision.config import QualityChecksConfig, SamplingConfig
-from matchvision.ingestion.models import FrameAnomalyRecord, FrameSample
+from matchvision.ingestion.models import FrameAnomalyRecord, FrameSample, FrameSegment
 from matchvision.ingestion.video_reader import VideoReader
 
 logger = logging.getLogger("matchvision.ingestion.frame_extractor")
@@ -23,6 +23,8 @@ class FrameExtractionResult:
     sampled_frames: list[FrameSample] = field(default_factory=list)
     failed_frames: list[FrameAnomalyRecord] = field(default_factory=list)
     suspicious_frames: list[FrameAnomalyRecord] = field(default_factory=list)
+    failed_segments: list[FrameSegment] = field(default_factory=list)
+    suspicious_segments: list[FrameSegment] = field(default_factory=list)
     frames_checked: int = 0
     successfully_decoded_frames: int = 0
     total_failed_frames: int = 0
@@ -157,6 +159,62 @@ def _record_anomaly(
         target.append(record)
         return False
     return True
+
+
+def group_contiguous_records(
+    records: list[FrameAnomalyRecord],
+    fps: float,
+) -> list[FrameSegment]:
+    """Group consecutive frame anomaly records into contiguous FrameSegments.
+
+    Records are grouped when frame indices are strictly consecutive (`idx == prev + 1`)
+    and share the same category. Reasons within a segment are preserved as a sorted
+    unique union.
+    """
+    if not records:
+        return []
+
+    ordered = sorted(records, key=lambda r: (r.frame_index, r.category))
+    segments: list[FrameSegment] = []
+
+    seg_start = ordered[0].frame_index
+    seg_end = ordered[0].frame_index
+    seg_category = ordered[0].category
+    seg_reasons: set[str] = set(ordered[0].reasons)
+
+    for rec in ordered[1:]:
+        if rec.frame_index == seg_end + 1 and rec.category == seg_category:
+            seg_end = rec.frame_index
+            seg_reasons.update(rec.reasons)
+        else:
+            segments.append(
+                FrameSegment(
+                    start_frame=seg_start,
+                    end_frame=seg_end,
+                    start_sec=_frame_timestamp(seg_start, fps),
+                    end_sec=_frame_timestamp(seg_end, fps),
+                    frame_count=seg_end - seg_start + 1,
+                    category=seg_category,
+                    reasons=sorted(seg_reasons),
+                )
+            )
+            seg_start = rec.frame_index
+            seg_end = rec.frame_index
+            seg_category = rec.category
+            seg_reasons = set(rec.reasons)
+
+    segments.append(
+        FrameSegment(
+            start_frame=seg_start,
+            end_frame=seg_end,
+            start_sec=_frame_timestamp(seg_start, fps),
+            end_sec=_frame_timestamp(seg_end, fps),
+            frame_count=seg_end - seg_start + 1,
+            category=seg_category,
+            reasons=sorted(seg_reasons),
+        )
+    )
+    return segments
 
 
 def _frame_timestamp(frame_index: int, fps: float) -> float | None:
@@ -315,6 +373,9 @@ def extract_and_check_frames(
                     suspicion_reasons=susp_reasons,
                 )
             )
+
+    result.failed_segments = group_contiguous_records(result.failed_frames, meta.fps)
+    result.suspicious_segments = group_contiguous_records(result.suspicious_frames, meta.fps)
 
     logger.info(
         "Checked %d frame(s): %d decoded, %d failed (corrupted), %d suspicious, %d sampled.",

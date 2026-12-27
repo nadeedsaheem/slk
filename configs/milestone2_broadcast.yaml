@@ -1,0 +1,62 @@
+# SLK MatchVision - Milestone 2 Config (Real Broadcast Football Footage)
+
+paths:
+  output_dir: "/content/drive/MyDrive/SA/outputs/milestone2/real_broadcast"
+  log_dir: "/content/drive/MyDrive/SA/logs"
+
+logging:
+  level: "INFO"
+  log_to_file: true
+  log_filename: "milestone2_broadcast.log"
+
+preprocessing:
+  target_fps: 30.0
+  fps_tolerance: 0.25
+  force_reencode: false
+  vfr_probe_packets: 300
+  vfr_jitter_threshold_ratio: 0.05
+  video_codec: "libx264"
+  preset: "fast"
+  crf: 18
+  strip_audio: true
+  output_filename_suffix: "_30fps_cfr.mp4"
+
+scene_filter:
+  enabled: true
+  analysis_width: 320
+  dark_brightness_threshold: 12.0
+  hsv_green_low: [32, 35, 35]
+  hsv_green_high: [88, 255, 255]
+  min_green_ratio_gameplay: 0.32
+  min_green_ratio_uncertain: 0.16
+  scene_cut_diff_threshold: 38.0
+  check_popup_panels: false
+  min_segment_frames: 15
+  hud_mask_iou_threshold: 0.5
+  # Real broadcast footage has no mobile touch controls.
+  hud_masks: []
+
+detection:
+  model_name: "yolo11s.pt"
+  device: "auto"
+  imgsz: 1280
+  conf_threshold: 0.25
+  iou_threshold: 0.45
+  batch_size: 4
+  half: true
+  frame_stride: 1
+  class_map:
+    0: "person"
+    32: "sports_ball"
+  process_states: ["active_gameplay", "uncertain"]
+  filter_hud_detections: false
+  save_annotated_video: true
+  annotated_video_filename: "annotated_preview.mp4"
+  annotated_max_frames: 900
+  draw_hud_masks: false
+
+evaluation:
+  domain: "real_broadcast"
+  iou_threshold: 0.5
+  expected_min_persons: 10
+  expected_max_persons: 28

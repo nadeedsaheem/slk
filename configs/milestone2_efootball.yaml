@@ -1,0 +1,73 @@
+# SLK MatchVision - Milestone 2 Config (eFootball Mobile Gameplay)
+
+paths:
+  output_dir: "/content/drive/MyDrive/SA/outputs/milestone2/efootball"
+  log_dir: "/content/drive/MyDrive/SA/logs"
+
+logging:
+  level: "INFO"
+  log_to_file: true
+  log_filename: "milestone2_efootball.log"
+
+preprocessing:
+  target_fps: 30.0
+  fps_tolerance: 0.25
+  force_reencode: false
+  vfr_probe_packets: 300
+  vfr_jitter_threshold_ratio: 0.05
+  video_codec: "libx264"
+  preset: "fast"
+  crf: 18
+  strip_audio: true
+  output_filename_suffix: "_30fps_cfr.mp4"
+
+scene_filter:
+  enabled: true
+  analysis_width: 320
+  dark_brightness_threshold: 12.0
+  hsv_green_low: [32, 35, 35]
+  hsv_green_high: [88, 255, 255]
+  min_green_ratio_gameplay: 0.35
+  min_green_ratio_uncertain: 0.18
+  scene_cut_diff_threshold: 38.0
+  check_popup_panels: true
+  white_pixel_threshold: 235
+  white_saturation_max: 25
+  max_white_panel_ratio_gameplay: 0.08
+  min_segment_frames: 15
+  hud_mask_iou_threshold: 0.5
+  # Normalized [x1, y1, x2, y2] mobile HUD control zones (tune per device/layout).
+  hud_masks:
+    - name: "left_joystick"
+      box_norm: [0.05, 0.58, 0.22, 0.96]
+    - name: "right_action_buttons"
+      box_norm: [0.74, 0.52, 0.96, 0.96]
+    - name: "top_right_pause_icons"
+      box_norm: [0.85, 0.00, 1.00, 0.12]
+
+detection:
+  # Baseline options: "yolo11n.pt" (smoke test), "yolo11s.pt" (baseline), "yolo11m.pt" (optional)
+  model_name: "yolo11s.pt"
+  device: "auto"
+  imgsz: 960
+  conf_threshold: 0.25
+  iou_threshold: 0.45
+  batch_size: 8
+  half: true
+  frame_stride: 1
+  class_map:
+    0: "person"
+    32: "sports_ball"
+  # Never silently discard uncertain frames.
+  process_states: ["active_gameplay", "uncertain"]
+  filter_hud_detections: true
+  save_annotated_video: true
+  annotated_video_filename: "annotated_preview.mp4"
+  annotated_max_frames: 900
+  draw_hud_masks: true
+
+evaluation:
+  domain: "efootball"
+  iou_threshold: 0.5
+  expected_min_persons: 8
+  expected_max_persons: 26

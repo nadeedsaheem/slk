@@ -119,6 +119,8 @@ def inspect_video(
             "sampled_frames_count": len(extraction.sampled_frames),
             "has_corrupted_frames": extraction.total_failed_frames > 0,
             "has_suspicious_frames": extraction.total_suspicious_frames > 0,
+            "failed_segments_count": len(extraction.failed_segments),
+            "suspicious_segments_count": len(extraction.suspicious_segments),
         },
         sampling={
             "strategy": config.sampling.strategy,
@@ -144,6 +146,8 @@ def inspect_video(
         },
         failed_frames=extraction.failed_frames,
         suspicious_frames=extraction.suspicious_frames,
+        failed_segments=extraction.failed_segments,
+        suspicious_segments=extraction.suspicious_segments,
         output_paths={
             "output_dir": str(target_out_dir),
             "report_json": str(report_path),

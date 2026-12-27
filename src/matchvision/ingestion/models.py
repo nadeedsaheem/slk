@@ -63,6 +63,22 @@ class FrameAnomalyRecord:
         return asdict(self)
 
 
+@dataclass(frozen=True)
+class FrameSegment:
+    """Contiguous range of flagged frames (corrupted or suspicious)."""
+
+    start_frame: int
+    end_frame: int
+    start_sec: float | None
+    end_sec: float | None
+    frame_count: int
+    category: str
+    reasons: list[str]
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
 @dataclass
 class InspectionReport:
     """Full JSON-serializable report produced by the video inspection pipeline."""
@@ -75,6 +91,8 @@ class InspectionReport:
     quality_check_thresholds: dict[str, Any]
     failed_frames: list[FrameAnomalyRecord] = field(default_factory=list)
     suspicious_frames: list[FrameAnomalyRecord] = field(default_factory=list)
+    failed_segments: list[FrameSegment] = field(default_factory=list)
+    suspicious_segments: list[FrameSegment] = field(default_factory=list)
     output_paths: dict[str, Any] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
 
@@ -88,6 +106,8 @@ class InspectionReport:
             "quality_check_thresholds": self.quality_check_thresholds,
             "failed_frames": [item.to_dict() for item in self.failed_frames],
             "suspicious_frames": [item.to_dict() for item in self.suspicious_frames],
+            "failed_segments": [item.to_dict() for item in self.failed_segments],
+            "suspicious_segments": [item.to_dict() for item in self.suspicious_segments],
             "output_paths": self.output_paths,
             "warnings": self.warnings,
         }
