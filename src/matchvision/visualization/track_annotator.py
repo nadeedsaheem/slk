@@ -93,6 +93,7 @@ def render_tracked_video(
     video_path: str | Path,
     frame_tracks_by_idx: dict[int, FrameTracks],
     output_path: str | Path,
+    start_frame: int = 0,
     max_frames: int | None = 900,
     trail_length: int = 30,
     draw_lost_tracks: bool = False,
@@ -115,11 +116,17 @@ def render_tracked_video(
             raise OSError(f"Could not open tracked VideoWriter for: {target}")
 
         try:
-            frame_idx = 0
+            frame_idx = max(0, int(start_frame))
+            first_read = True
             while True:
                 if max_frames is not None and frames_written >= max_frames:
                     break
-                ret, frame = reader.read_next()
+                if first_read and frame_idx > 0:
+                    ret, frame = reader.read_frame_at(frame_idx)
+                    first_read = False
+                else:
+                    first_read = False
+                    ret, frame = reader.read_next()
                 if not ret or frame is None:
                     break
 

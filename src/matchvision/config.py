@@ -178,6 +178,7 @@ class TrackingConfig:
     include_lost_in_csv: bool = False
     save_annotated_video: bool = True
     annotated_video_filename: str = "tracked_preview.mp4"
+    annotated_start_frame: int = 0
     annotated_max_frames: int | None = 900
     trail_length: int = 30
     draw_lost_tracks: bool = False
@@ -341,6 +342,8 @@ class MatchVisionConfig:
             raise ConfigError("tracking.max_uncertain_duration_sec must be >= 0.")
         if self.tracking.trail_length < 0:
             raise ConfigError("tracking.trail_length must be >= 0.")
+        if self.tracking.annotated_start_frame < 0:
+            raise ConfigError("tracking.annotated_start_frame must be >= 0.")
 
 
 def _section(raw: dict[str, Any], key: str) -> dict[str, Any]:

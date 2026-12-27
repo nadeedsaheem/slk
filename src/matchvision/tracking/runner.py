@@ -381,6 +381,7 @@ def run_tracking(
             video_path=video_path,
             frame_tracks_by_idx=frame_records_by_idx,
             output_path=annotated_video_path,
+            start_frame=trk_cfg.annotated_start_frame,
             max_frames=trk_cfg.annotated_max_frames,
             trail_length=trk_cfg.trail_length,
             draw_lost_tracks=trk_cfg.draw_lost_tracks,

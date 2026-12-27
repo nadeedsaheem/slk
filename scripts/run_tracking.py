@@ -45,6 +45,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional normalized 30 FPS video for rendering tracked_preview.mp4.",
     )
     parser.add_argument(
+        "--video-start-frame",
+        type=int,
+        default=None,
+        help="Start frame index for tracked_preview.mp4 (e.g., 1800 for 1:00 at 30 FPS).",
+    )
+    parser.add_argument(
+        "--video-max-frames",
+        type=int,
+        default=None,
+        help="Maximum number of frames to render into tracked_preview.mp4.",
+    )
+    parser.add_argument(
         "--no-video",
         action="store_true",
         help="Skip rendering tracked_preview.mp4.",
@@ -56,6 +68,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         config = load_config(args.config)
+        if args.video_start_frame is not None:
+            config.tracking.annotated_start_frame = args.video_start_frame
+        if args.video_max_frames is not None:
+            config.tracking.annotated_max_frames = args.video_max_frames
         if args.no_video:
             config.tracking.save_annotated_video = False
         config.validate()
