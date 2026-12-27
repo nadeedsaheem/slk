@@ -14,7 +14,6 @@ from matchvision.config import MatchVisionConfig
 from matchvision.ingestion.frame_extractor import extract_and_check_frames
 from matchvision.ingestion.models import FrameSample, InspectionReport
 from matchvision.ingestion.video_reader import VideoReader
-from matchvision.visualization.contact_sheet import save_contact_sheet
 
 logger = logging.getLogger("matchvision.ingestion.inspector")
 
@@ -86,6 +85,8 @@ def inspect_video(
     contact_sheet_path_str: str | None = None
     if config.contact_sheet.enabled:
         if extraction.sampled_frames:
+            from matchvision.visualization.contact_sheet import save_contact_sheet
+
             cs_path = target_out_dir / config.contact_sheet.filename
             save_contact_sheet(extraction.sampled_frames, config.contact_sheet, cs_path)
             contact_sheet_path_str = str(cs_path)
