@@ -1,0 +1,39 @@
+# SLK MatchVision - Google Colab Configuration
+# Update `output_dir` and `log_dir` to match your Google Drive folder layout.
+
+paths:
+  output_dir: "/content/drive/MyDrive/SLK_MatchVision/outputs/inspection"
+  log_dir: "/content/drive/MyDrive/SLK_MatchVision/logs"
+
+logging:
+  level: "INFO"
+  log_to_file: true
+  log_filename: "matchvision_colab.log"
+
+sampling:
+  strategy: "uniform_count"
+  interval_frames: 50
+  num_frames: 24
+  timestamps_sec: []
+  resize_width: null
+  save_frames: true
+  image_format: "jpg"
+  jpeg_quality: 92
+
+quality_checks:
+  # For a 5-minute broadcast clip on Colab, scanning all frames is practical and catches decode errors.
+  scan_all_frames: true
+  low_mean_brightness: 8.0
+  high_mean_brightness: 247.0
+  low_std_variance: 3.0
+  max_recorded_anomalies: 500
+
+contact_sheet:
+  enabled: true
+  columns: 4
+  tile_width: 400
+  padding: 8
+  background_color: [20, 20, 20]
+  overlay_text: true
+  filename: "contact_sheet.jpg"
+  jpeg_quality: 92

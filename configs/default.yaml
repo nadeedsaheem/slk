@@ -1,0 +1,49 @@
+# SLK MatchVision - Default Configuration (Local / Windows)
+# All paths are resolved relative to the repository root unless absolute.
+
+paths:
+  output_dir: "data/outputs/inspection"
+  log_dir: "logs"
+
+logging:
+  level: "INFO"
+  log_to_file: false
+  log_filename: "matchvision.log"
+
+sampling:
+  # Strategy: "interval" | "uniform_count" | "timestamps"
+  strategy: "uniform_count"
+  # Used when strategy == "interval": extract every Nth frame (1 = every frame)
+  interval_frames: 25
+  # Used when strategy == "uniform_count": extract K evenly spaced frames across the video
+  num_frames: 16
+  # Used when strategy == "timestamps": explicit timestamps in seconds
+  timestamps_sec: []
+  # Optional max width to resize extracted/inspected frames (null preserves original resolution)
+  resize_width: null
+  # Save extracted sample frames as image files on disk
+  save_frames: true
+  image_format: "jpg"
+  jpeg_quality: 90
+
+quality_checks:
+  # Scan every frame in the video (true) or only sampled frames (false).
+  # Setting true performs a full decode check for corrupted frames.
+  scan_all_frames: false
+  # Thresholds for flagging *suspicious* (low-information) frames.
+  # Suspicious frames are NOT classified as corrupted; they may be fades, transitions, or dark slates.
+  low_mean_brightness: 8.0
+  high_mean_brightness: 247.0
+  low_std_variance: 3.0
+  # Maximum number of detailed suspicious/failed frame records stored in JSON report (prevents huge JSONs)
+  max_recorded_anomalies: 200
+
+contact_sheet:
+  enabled: true
+  columns: 4
+  tile_width: 320
+  padding: 6
+  background_color: [20, 20, 20]
+  overlay_text: true
+  filename: "contact_sheet.jpg"
+  jpeg_quality: 90
