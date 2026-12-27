@@ -2,8 +2,8 @@
 # Update `output_dir` and `log_dir` to match your Google Drive folder layout.
 
 paths:
-  output_dir: "/content/drive/MyDrive/SLK_MatchVision/outputs/inspection"
-  log_dir: "/content/drive/MyDrive/SLK_MatchVision/logs"
+  output_dir: "/content/drive/MyDrive/SA/outputs/inspection"
+  log_dir: "/content/drive/MyDrive/SA/logs"
 
 logging:
   level: "INFO"
