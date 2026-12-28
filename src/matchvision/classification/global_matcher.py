@@ -62,6 +62,8 @@ class GlobalMatcherConfig:
     max_green_fallback_fraction: float = 0.50
     min_team_confidence: float = 0.65
     min_tracklet_active_frames: int = 6
+    # Opt-in neutral-color guard mode: "legacy_rgb" (frozen baseline default) | "kit_aware"
+    neutral_guard_mode: str = "legacy_rgb"
     # Review queue priority limits
     review_queue_limit: int = 100
 
@@ -129,13 +131,40 @@ def _load_crop_contamination_stats(
     return out
 
 
+VALID_NEUTRAL_GUARD_MODES = frozenset({"legacy_rgb", "kit_aware"})
+
+
+def _is_neutral_bright_bgr(b: float, g: float, r: float) -> bool:
+    return abs(r - b) < 20.0 and abs(r - g) < 20.0 and r > 150.0
+
+
+def _hex_is_neutral_bright(hex_color: str | None) -> bool:
+    if not hex_color or not isinstance(hex_color, str):
+        return False
+    h = hex_color.strip().lstrip("#")
+    if len(h) != 6:
+        return False
+    try:
+        r = float(int(h[0:2], 16))
+        g = float(int(h[2:4], 16))
+        b = float(int(h[4:6], 16))
+    except ValueError:
+        return False
+    return _is_neutral_bright_bgr(b, g, r)
+
+
 def _detect_contamination_flags(
     tracklet: dict[str, Any],
     team_info: dict[str, Any],
     crop_stats: dict[str, Any],
     cfg: GlobalMatcherConfig,
     explicit_flags: Sequence[str] = (),
+    roster: MatchRoster | None = None,
 ) -> list[str]:
+    if cfg.neutral_guard_mode not in VALID_NEUTRAL_GUARD_MODES:
+        raise ValueError(
+            f"Invalid neutral_guard_mode '{cfg.neutral_guard_mode}'; expected one of {sorted(VALID_NEUTRAL_GUARD_MODES)}."
+        )
     flags: list[str] = list(explicit_flags)
     team_label = str(team_info.get("team_label", "unknown"))
     team_conf = float(team_info.get("confidence", 0.0))
@@ -161,13 +190,26 @@ def _detect_contamination_flags(
         if crop_stats.get("hud_overlap_fraction", 0.0) >= 0.25:
             flags.append("frequent_hud_overlap")
 
-    # Heuristic check for red/non-pitch background false positives if team_classifier recorded BGR
+    # Heuristic check for neutral bright shirts (suppressed ONLY in kit_aware mode when all 4 checks pass)
     rep_bgr = team_info.get("representative_bgr")
     if isinstance(rep_bgr, list) and len(rep_bgr) == 3:
         b, g, r = float(rep_bgr[0]), float(rep_bgr[1]), float(rep_bgr[2])
-        # High brightness neutral/white-black shirt with near-zero green (e.g., sideline staff)
-        if abs(r - b) < 20 and abs(r - g) < 20 and r > 150:
-            flags.append("neutral_non_kit_appearance_risk")
+        if _is_neutral_bright_bgr(b, g, r):
+            exempt_neutral_kit = False
+            if cfg.neutral_guard_mode == "kit_aware" and roster is not None:
+                is_verified_roster = (not roster.is_template) and (roster.verification_status == "verified")
+                team_entry = next((t for t in roster.teams if t.team_id == team_label), None)
+                team_expects_neutral = (
+                    team_entry is not None and _hex_is_neutral_bright(team_entry.primary_kit_color_hex)
+                )
+                exempt_neutral_kit = (
+                    is_verified_roster
+                    and team_label in VALID_TEAMS
+                    and team_conf >= cfg.min_team_confidence
+                    and team_expects_neutral
+                )
+            if not exempt_neutral_kit:
+                flags.append("neutral_non_kit_appearance_risk")
 
     return sorted(set(flags))
 
@@ -731,7 +773,7 @@ def run_global_identity_matching(
         team_tracklet_ids[team_label].append(tid)
         exp_flags = (explicit_contamination_flags or {}).get(tid, [])
         contamination_map[tid] = _detect_contamination_flags(
-            t, t_info, crop_stats_map.get(tid, {}), cfg, explicit_flags=exp_flags
+            t, t_info, crop_stats_map.get(tid, {}), cfg, explicit_flags=exp_flags, roster=roster
         )
 
     per_trk_rel_stats, pair_rel_map = _build_within_team_stats(team_tracklet_ids, centroids)
@@ -989,6 +1031,7 @@ def run_global_identity_matching(
 
     summary = {
         "phase": "M4.6",
+        "neutral_guard_mode": cfg.neutral_guard_mode,
         "identity_scope": identity_scope,
         "core_isolation_note": (
             "General global identity matcher uses only team, temporal exclusivity, substitution timeline, "
