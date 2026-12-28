@@ -14,6 +14,8 @@ from typing import Any
 import numpy as np
 
 from matchvision.config import MatchVisionConfig
+from matchvision.ingestion.video_reader import VideoReader
+from matchvision.tracking.botsort import BoTSORTTracker
 from matchvision.tracking.bytetrack import ByteTracker
 from matchvision.tracking.models import FrameTracks, TrackingSummary, TrackRecord
 
@@ -154,15 +156,18 @@ def run_tracking(
     preprocess_manifest_path: str | Path | None = None,
     video_path: str | Path | None = None,
     render_video: bool | None = None,
+    output_prefix: str = "",
 ) -> TrackingSummary:
-    """Run ByteTrack on Milestone 2 detections and export JSONL, CSV, summary, and optional video.
+    """Run ByteTrack or BoT-SORT on Milestone 2 detections and export JSONL, CSV, summary.
 
     Guarantees:
       - Original detections.jsonl is never modified (sorted in memory only).
       - Tracker resets ONLY ONCE when entering a skipped segment (not on every skipped frame).
       - `scene_segment_id` increments once per boundary reset.
       - `track_id` is globally unique across the entire run.
-      - Every input frame gets an explicit record in tracks.jsonl.
+      - BoT-SORT CMC runs ONLY on strictly consecutive normalized frames and clears
+        previous-frame optical-flow state on every reset, gap, or scene cut.
+      - Every input frame in range gets an explicit record in tracks.jsonl.
     """
     start_time = time.perf_counter()
     out_dir = Path(output_dir)
@@ -171,22 +176,39 @@ def run_tracking(
     domain = config.evaluation.domain
 
     records = load_detections_sorted(detections_jsonl_path)
+    if trk_cfg.start_frame is not None:
+        records = [r for r in records if int(r["frame_index"]) >= trk_cfg.start_frame]
+    if trk_cfg.end_frame is not None:
+        records = [r for r in records if int(r["frame_index"]) <= trk_cfg.end_frame]
+
     fps = _infer_fps(records, detection_summary_path, fallback=config.preprocessing.target_fps)
     scene_cuts = _load_scene_cut_flags(scene_decisions_path)
     frame_mapping = _load_frame_mapping(preprocess_manifest_path)
     allowed_classes = set(trk_cfg.track_class_names)
 
-    tracker = ByteTracker(trk_cfg, fps=fps)
+    if trk_cfg.tracker == "botsort":
+        if trk_cfg.cmc_enabled and video_path is None:
+            raise ValueError(
+                "BoT-SORT with CMC enabled requires --video pointing to the original "
+                "normalized video (e.g., SLK_30fps_cfr.mp4)."
+            )
+        tracker: ByteTracker = BoTSORTTracker(
+            trk_cfg, fps=fps, hud_masks=config.scene_filter.hud_masks
+        )
+    else:
+        tracker = ByteTracker(trk_cfg, fps=fps)
 
-    tracks_jsonl_path = out_dir / "tracks.jsonl"
-    trajectories_csv_path = out_dir / "trajectories.csv" if trk_cfg.export_csv else None
-    summary_json_path = out_dir / "tracking_summary.json"
+    tracks_jsonl_path = out_dir / f"{output_prefix}tracks.jsonl"
+    trajectories_csv_path = out_dir / f"{output_prefix}trajectories.csv" if trk_cfg.export_csv else None
+    summary_json_path = out_dir / f"{output_prefix}tracking_summary.json"
     should_render = (
         (trk_cfg.save_annotated_video if render_video is None else render_video)
         and video_path is not None
     )
     annotated_video_path = (
-        out_dir / trk_cfg.annotated_video_filename if should_render else None
+        out_dir / f"{output_prefix}{trk_cfg.annotated_video_filename}"
+        if should_render
+        else None
     )
 
     scene_segment_id = 0
@@ -212,14 +234,17 @@ def run_tracking(
         uncertain_start_ts = None
         return reason
 
-    # Optional lazy video reader/writer setup for Stage 3 visualization
-    rendered_frames_buffer: list[tuple[FrameTracks, list[TrackRecord]]] | None = None
     frame_records_by_idx: dict[int, FrameTracks] = {}
 
     csv_fh = trajectories_csv_path.open("w", newline="", encoding="utf-8") if trajectories_csv_path else None
     csv_writer = csv.writer(csv_fh) if csv_fh is not None else None
     if csv_writer is not None:
         csv_writer.writerow(TRAJECTORY_CSV_COLUMNS)
+
+    cmc_reader: VideoReader | None = None
+    cmc_next_expected_idx: int | None = None
+    if isinstance(tracker, BoTSORTTracker) and tracker.cmc is not None and video_path is not None:
+        cmc_reader = VideoReader(video_path).open()
 
     try:
         with tracks_jsonl_path.open("w", encoding="utf-8") as jsonl_fh:
@@ -306,14 +331,36 @@ def run_tracking(
                         allowed_classes=allowed_classes,
                         use_hud_filtered=trk_cfg.use_hud_filtered,
                     )
-                    emitted = tracker.update(
-                        detections=dets,
-                        frame_index=fidx,
-                        timestamp_sec=ts,
-                        scene_segment_id=scene_segment_id,
-                        allow_new_tracks=allow_new_tracks,
-                        include_lost=trk_cfg.include_lost_in_jsonl,
-                    )
+                    if isinstance(tracker, BoTSORTTracker):
+                        cmc_frame: np.ndarray | None = None
+                        if cmc_reader is not None:
+                            if cmc_next_expected_idx == fidx:
+                                ok, raw_frame = cmc_reader.read_next()
+                            else:
+                                ok, raw_frame = cmc_reader.read_frame_at(fidx)
+                            if ok and raw_frame is not None:
+                                cmc_frame = raw_frame
+                                cmc_next_expected_idx = fidx + 1
+                            else:
+                                cmc_next_expected_idx = None
+                        emitted = tracker.update(
+                            detections=dets,
+                            frame_index=fidx,
+                            timestamp_sec=ts,
+                            scene_segment_id=scene_segment_id,
+                            allow_new_tracks=allow_new_tracks,
+                            include_lost=trk_cfg.include_lost_in_jsonl,
+                            frame=cmc_frame,
+                        )
+                    else:
+                        emitted = tracker.update(
+                            detections=dets,
+                            frame_index=fidx,
+                            timestamp_sec=ts,
+                            scene_segment_id=scene_segment_id,
+                            allow_new_tracks=allow_new_tracks,
+                            include_lost=trk_cfg.include_lost_in_jsonl,
+                        )
                     prev_tracked_frame_idx = fidx
                     frames_tracked += 1
 
@@ -370,6 +417,8 @@ def run_tracking(
                             ]
                         )
     finally:
+        if cmc_reader is not None:
+            cmc_reader.close()
         if csv_fh is not None:
             csv_fh.close()
 
@@ -431,7 +480,11 @@ def run_tracking(
             "reset_on_scene_cut": trk_cfg.reset_on_scene_cut,
             "uncertain_policy": trk_cfg.uncertain_policy,
             "max_uncertain_duration_sec": trk_cfg.max_uncertain_duration_sec,
+            "start_frame": trk_cfg.start_frame,
+            "end_frame": trk_cfg.end_frame,
+            "cmc_enabled": trk_cfg.cmc_enabled if isinstance(tracker, BoTSORTTracker) else False,
         },
+        cmc_stats=tracker.get_cmc_summary() if isinstance(tracker, BoTSORTTracker) else None,
         output_paths={
             "output_dir": str(out_dir),
             "tracks_jsonl": str(tracks_jsonl_path),

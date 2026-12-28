@@ -1,0 +1,70 @@
+# SLK MatchVision - Milestone 3 BoT-SORT Comparison Config (eFootball 30 FPS CFR)
+# Uses the EXACT same detection thresholds, lifecycle, and reset rules as ByteTrack,
+# adding background-masked optical-flow affine Camera Motion Compensation (CMC).
+
+paths:
+  output_dir: "data/outputs/tracking/botsort_efootball"
+  log_dir: "logs"
+
+logging:
+  level: "INFO"
+  log_to_file: false
+  log_filename: "milestone3_botsort.log"
+
+evaluation:
+  domain: "efootball"
+
+# Same HUD masks used in Milestone 2 eFootball config (excluded from background CMC features).
+scene_filter:
+  hud_masks:
+    - name: "left_joystick"
+      box_norm: [0.05, 0.58, 0.22, 0.96]
+    - name: "right_action_buttons"
+      box_norm: [0.74, 0.52, 0.96, 0.96]
+    - name: "top_right_pause_icons"
+      box_norm: [0.85, 0.00, 1.00, 0.12]
+
+tracking:
+  tracker: "botsort"
+  track_class_names: ["person"]
+  use_hud_filtered: false
+  # Identical ByteTrack thresholds for apples-to-apples comparison
+  track_high_thresh: 0.50
+  track_low_thresh: 0.25
+  new_track_thresh: 0.55
+  match_iou_thresh: 0.25
+  second_match_iou_thresh: 0.15
+  unconfirmed_match_iou_thresh: 0.20
+  min_hits: 3
+  track_buffer_sec: 1.0
+  # Identical scene boundary handling
+  max_frame_gap: 3
+  reset_on_scene_cut: true
+  uncertain_policy: "track_without_new"
+  max_uncertain_duration_sec: 2.0
+  # BoT-SORT Camera Motion Compensation (strictly consecutive normalized frames only)
+  cmc_enabled: true
+  cmc_downscale: 2.0
+  cmc_max_features: 300
+  cmc_min_features: 20
+  cmc_ransac_reproj_thresh: 3.0
+  cmc_min_inliers: 12
+  cmc_min_inlier_ratio: 0.45
+  cmc_max_translation_px: 120.0
+  cmc_max_rotation_deg: 10.0
+  cmc_scale_min: 0.85
+  cmc_scale_max: 1.15
+  cmc_box_mask_padding_px: 6
+  # Initial comparison window: 1:00 to 1:30 at 30 FPS
+  start_frame: 1800
+  end_frame: 2699
+  # Exports & preview visualization
+  export_csv: true
+  include_lost_in_jsonl: true
+  include_lost_in_csv: false
+  save_annotated_video: true
+  annotated_video_filename: "tracked_preview.mp4"
+  annotated_start_frame: 1800
+  annotated_max_frames: 900
+  trail_length: 30
+  draw_lost_tracks: false

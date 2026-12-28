@@ -13,7 +13,7 @@ VALID_IMAGE_FORMATS = ("jpg", "jpeg", "png")
 VALID_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 VALID_DOMAINS = ("efootball", "real_broadcast")
 VALID_PROCESS_STATES = ("active_gameplay", "uncertain", "non_gameplay")
-VALID_TRACKERS = ("bytetrack",)
+VALID_TRACKERS = ("bytetrack", "botsort")
 VALID_UNCERTAIN_POLICIES = ("track_without_new", "track_normally", "pause_and_keep")
 
 
@@ -172,6 +172,22 @@ class TrackingConfig:
     reset_on_scene_cut: bool = True
     uncertain_policy: str = "track_without_new"
     max_uncertain_duration_sec: float = 2.0
+    # BoT-SORT Camera Motion Compensation (CMC) settings (unused by ByteTrack)
+    cmc_enabled: bool = True
+    cmc_downscale: float = 2.0
+    cmc_max_features: int = 300
+    cmc_min_features: int = 20
+    cmc_ransac_reproj_thresh: float = 3.0
+    cmc_min_inliers: int = 12
+    cmc_min_inlier_ratio: float = 0.45
+    cmc_max_translation_px: float = 120.0
+    cmc_max_rotation_deg: float = 10.0
+    cmc_scale_min: float = 0.85
+    cmc_scale_max: float = 1.15
+    cmc_box_mask_padding_px: int = 6
+    # Optional frame range filter for apples-to-apples comparisons (null = full video)
+    start_frame: int | None = None
+    end_frame: int | None = None
     # Output & visualization
     export_csv: bool = True
     include_lost_in_jsonl: bool = True
@@ -344,6 +360,20 @@ class MatchVisionConfig:
             raise ConfigError("tracking.trail_length must be >= 0.")
         if self.tracking.annotated_start_frame < 0:
             raise ConfigError("tracking.annotated_start_frame must be >= 0.")
+        if self.tracking.cmc_downscale < 1.0:
+            raise ConfigError("tracking.cmc_downscale must be >= 1.0.")
+        if self.tracking.cmc_min_features < 4:
+            raise ConfigError("tracking.cmc_min_features must be >= 4.")
+        if self.tracking.cmc_min_inliers < 3:
+            raise ConfigError("tracking.cmc_min_inliers must be >= 3.")
+        if not (0.0 < self.tracking.cmc_min_inlier_ratio <= 1.0):
+            raise ConfigError("tracking.cmc_min_inlier_ratio must be in (0, 1].")
+        if self.tracking.cmc_max_translation_px <= 0:
+            raise ConfigError("tracking.cmc_max_translation_px must be > 0.")
+        if self.tracking.cmc_max_rotation_deg <= 0:
+            raise ConfigError("tracking.cmc_max_rotation_deg must be > 0.")
+        if not (0.0 < self.tracking.cmc_scale_min <= self.tracking.cmc_scale_max):
+            raise ConfigError("tracking scale bounds must satisfy 0 < cmc_scale_min <= cmc_scale_max.")
 
 
 def _section(raw: dict[str, Any], key: str) -> dict[str, Any]:

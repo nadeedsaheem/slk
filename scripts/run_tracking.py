@@ -45,6 +45,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional normalized 30 FPS video for rendering tracked_preview.mp4.",
     )
     parser.add_argument(
+        "--start-frame",
+        type=int,
+        default=None,
+        help="Optional first frame index to track (for apples-to-apples comparisons).",
+    )
+    parser.add_argument(
+        "--end-frame",
+        type=int,
+        default=None,
+        help="Optional last frame index to track (inclusive).",
+    )
+    parser.add_argument(
+        "--prefix",
+        default="",
+        help="Optional filename prefix for output files (e.g., 'botsort_').",
+    )
+    parser.add_argument(
         "--video-start-frame",
         type=int,
         default=None,
@@ -68,6 +85,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         config = load_config(args.config)
+        if args.start_frame is not None:
+            config.tracking.start_frame = args.start_frame
+        if args.end_frame is not None:
+            config.tracking.end_frame = args.end_frame
         if args.video_start_frame is not None:
             config.tracking.annotated_start_frame = args.video_start_frame
         if args.video_max_frames is not None:
@@ -97,6 +118,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             preprocess_manifest_path=args.manifest,
             video_path=args.video,
             render_video=(False if args.no_video else None),
+            output_prefix=args.prefix,
         )
     except (OSError, ValueError) as exc:
         logger.error("Tracking failed: %s", exc)

@@ -83,6 +83,7 @@ class TrackingSummary:
     track_duration_frames: dict[str, Any]
     frame_mapping: dict[str, Any] | None
     config_snapshot: dict[str, Any]
+    cmc_stats: dict[str, Any] | None = None
     output_paths: dict[str, Any] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
 
