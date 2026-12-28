@@ -1,0 +1,41 @@
+{
+  "match_id": "efootball_slk_template",
+  "domain": "efootball",
+  "is_template": true,
+  "verification_status": "unverified_template",
+  "notes": "TEMPLATE ONLY - Do NOT treat as ground truth or invent placeholder players. Populate real verified team names, jersey numbers, player names, and substitution events before Phase M4.6 global matching.",
+  "teams": [
+    {
+      "team_id": "home_team",
+      "name": "HOME_TEAM_TBD",
+      "side": "home",
+      "primary_kit_color_hex": null,
+      "gk_kit_color_hex": null
+    },
+    {
+      "team_id": "away_team",
+      "name": "AWAY_TEAM_TBD",
+      "side": "away",
+      "primary_kit_color_hex": null,
+      "gk_kit_color_hex": null
+    }
+  ],
+  "players": [],
+  "timeline_events": [],
+  "_example_player_entry": {
+    "roster_player_id": "home_10",
+    "global_player_id": "home_10",
+    "full_name": "PLAYER_NAME",
+    "jersey_number": 10,
+    "team_id": "home_team",
+    "role": "outfield",
+    "is_starter": true
+  },
+  "_example_timeline_event": {
+    "event_type": "sub_in",
+    "roster_player_id": "home_22",
+    "frame_index": 5400,
+    "timestamp_sec": 180.0,
+    "notes": "Example substitution event"
+  }
+}
