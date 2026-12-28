@@ -56,8 +56,12 @@ class TeamClassifierConfig:
     # Assignment confidence & outlier gates
     min_team_confidence: float = 0.58
     min_distance_margin: float = 0.12
+    # Outlier & minority-cluster gates (prevents referees/GKs from hijacking a team centroid)
     outlier_distance_abs: float = 38.0
     outlier_spread_multiplier: float = 2.8
+    # When checking K=3, any cluster smaller than this fraction of tracklets is treated
+    # as a minority/outlier group so the 2 dominant outfield kits become team_a & team_b.
+    min_team_cluster_ratio: float = 0.15
     # Deterministic K-means iterations
     kmeans_max_iter: int = 50
     random_seed: int = 42
@@ -170,46 +174,99 @@ def _weighted_distance(a: np.ndarray, b: np.ndarray, weights: np.ndarray) -> flo
     return float(np.sqrt(np.dot(diff, diff)))
 
 
-def _deterministic_kmeans_k2(
+def _deterministic_kmeans_k(
     features: np.ndarray,
     weights: np.ndarray,
+    k: int = 2,
     max_iter: int = 50,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Deterministic K=2 clustering using farthest-pair initialization.
-
-    Always orders centroids canonically by (a*, b*, L*) so `team_a` and `team_b`
-    never swap arbitrarily between runs.
-    """
+    """Deterministic K-means++ style clustering using median centroids."""
+    n = features.shape[0]
+    k = max(1, min(k, n))
     weighted = features * weights
-    n = weighted.shape[0]
 
-    # Pick the farthest pair of points as deterministic initial centroids.
-    dists_sq = np.sum((weighted[:, None, :] - weighted[None, :, :]) ** 2, axis=2)
-    i, j = np.unravel_index(int(np.argmax(dists_sq)), dists_sq.shape)
-    c0 = features[i].copy()
-    c1 = features[j].copy()
+    # First centroid: point closest to global median (robust against extreme outliers!).
+    global_med = np.median(weighted, axis=0)
+    first_idx = int(np.argmin(np.linalg.norm(weighted - global_med, axis=1)))
+    chosen = [first_idx]
+
+    # Subsequent centroids: farthest point from nearest chosen centroid.
+    while len(chosen) < k:
+        dists = np.min(
+            np.stack(
+                [np.linalg.norm(weighted - weighted[c], axis=1) for c in chosen],
+                axis=1,
+            ),
+            axis=1,
+        )
+        for c in chosen:
+            dists[c] = -1.0
+        chosen.append(int(np.argmax(dists)))
+
+    centroids = features[chosen].copy()
     labels = np.zeros(n, dtype=np.int32)
 
-    for _ in range(max_iter):
-        d0 = np.linalg.norm((features - c0) * weights, axis=1)
-        d1 = np.linalg.norm((features - c1) * weights, axis=1)
-        new_labels = (d1 < d0).astype(np.int32)
-        if np.array_equal(new_labels, labels) and _ > 0:
+    for step in range(max_iter):
+        dist_mat = np.stack(
+            [np.linalg.norm((features - centroids[ci]) * weights, axis=1) for ci in range(k)],
+            axis=1,
+        )
+        new_labels = np.argmin(dist_mat, axis=1).astype(np.int32)
+        if step > 0 and np.array_equal(new_labels, labels):
             break
         labels = new_labels
-        if np.any(labels == 0):
-            c0 = np.median(features[labels == 0], axis=0)
-        if np.any(labels == 1):
-            c1 = np.median(features[labels == 1], axis=0)
+        for ci in range(k):
+            if np.any(labels == ci):
+                centroids[ci] = np.median(features[labels == ci], axis=0)
 
-    # Canonical ordering: sort by (a*, b*, L*) so team_a/team_b stay deterministic.
-    key0 = (float(c0[1]), float(c0[2]), float(c0[0]))
-    key1 = (float(c1[1]), float(c1[2]), float(c1[0]))
-    if key1 < key0:
-        c0, c1 = c1, c0
-        labels = 1 - labels
+    return centroids, labels
 
-    return np.vstack([c0, c1]), labels
+
+def _select_two_dominant_team_centroids(
+    features: np.ndarray,
+    weights: np.ndarray,
+    config: TeamClassifierConfig,
+) -> tuple[np.ndarray, np.ndarray, bool]:
+    """Identify the two dominant outfield kit centroids, resisting minority outliers.
+
+    Farthest-pair K=2 fails when a small group of bright referees/GKs sits far from
+    both outfield teams (one team gets swallowed with the other). Instead, when enough
+    tracklets exist, we run deterministic K=3 and take the two largest clusters as the
+    candidate outfield kits (ignoring the small outlier cluster when placing centroids).
+    Returns (centroids_2x3, nearest_team_labels, used_k3_outlier_guard).
+    """
+    n = features.shape[0]
+    used_k3 = False
+
+    if n >= max(12, config.min_tracklets_for_clustering * 3):
+        c3, lbl3 = _deterministic_kmeans_k(features, weights, k=3, max_iter=config.kmeans_max_iter)
+        sizes = [(int(np.sum(lbl3 == ci)), ci) for ci in range(3)]
+        sizes.sort(reverse=True)
+        smallest_ratio = sizes[2][0] / float(n)
+        second_ratio = sizes[1][0] / float(n)
+
+        # If there are 2 dominant groups and 1 smaller outlier group, use the 2 largest!
+        if second_ratio >= config.min_team_cluster_ratio and smallest_ratio < 0.25:
+            top2 = [sizes[0][1], sizes[1][1]]
+            c_a, c_b = c3[top2[0]].copy(), c3[top2[1]].copy()
+            used_k3 = True
+        else:
+            c2, _ = _deterministic_kmeans_k(features, weights, k=2, max_iter=config.kmeans_max_iter)
+            c_a, c_b = c2[0].copy(), c2[1].copy()
+    else:
+        c2, _ = _deterministic_kmeans_k(features, weights, k=2, max_iter=config.kmeans_max_iter)
+        c_a, c_b = c2[0].copy(), c2[1].copy()
+
+    # Canonical ordering: sort by (a*, b*, L*) so team_a/team_b never swap across runs.
+    key_a = (float(c_a[1]), float(c_a[2]), float(c_a[0]))
+    key_b = (float(c_b[1]), float(c_b[2]), float(c_b[0]))
+    if key_b < key_a:
+        c_a, c_b = c_b, c_a
+
+    d_a = np.linalg.norm((features - c_a) * weights, axis=1)
+    d_b = np.linalg.norm((features - c_b) * weights, axis=1)
+    labels = (d_b < d_a).astype(np.int32)
+    return np.vstack([c_a, c_b]), labels, used_k3
 
 
 def compute_silhouette_score(
@@ -296,16 +353,31 @@ def classify_tracklet_features(
         return results, cluster_meta
 
     X = np.vstack(eligible_labs)
-    centroids, labels = _deterministic_kmeans_k2(X, weights, max_iter=config.kmeans_max_iter)
+    centroids, labels, used_k3_guard = _select_two_dominant_team_centroids(X, weights, config)
     c_a, c_b = centroids[0], centroids[1]
-
-    inter_dist = _weighted_distance(c_a, c_b, weights)
-    silhouette = compute_silhouette_score(X, labels, weights)
 
     dists_a = np.array([_weighted_distance(x, c_a, weights) for x in X])
     dists_b = np.array([_weighted_distance(x, c_b, weights) for x in X])
+    nearest_all = np.minimum(dists_a, dists_b)
+    # Compute robust inlier spreads first so extreme outliers don't inflate thresholds
+    # or distort silhouette quality of the actual two outfield teams.
     spread_a = float(np.median(dists_a[labels == 0])) if np.any(labels == 0) else 0.0
     spread_b = float(np.median(dists_b[labels == 1])) if np.any(labels == 1) else 0.0
+    thresh_a = max(config.outlier_distance_abs, config.outlier_spread_multiplier * max(spread_a, 6.0))
+    thresh_b = max(config.outlier_distance_abs, config.outlier_spread_multiplier * max(spread_b, 6.0))
+
+    inlier_mask = np.array(
+        [
+            (dists_a[i] <= thresh_a) if labels[i] == 0 else (dists_b[i] <= thresh_b)
+            for i in range(X.shape[0])
+        ],
+        dtype=bool,
+    )
+    inter_dist = _weighted_distance(c_a, c_b, weights)
+    if np.sum(inlier_mask) >= 3 and len(np.unique(labels[inlier_mask])) == 2:
+        silhouette = compute_silhouette_score(X[inlier_mask], labels[inlier_mask], weights)
+    else:
+        silhouette = compute_silhouette_score(X, labels, weights)
 
     supported = (
         silhouette >= config.min_cluster_silhouette
@@ -314,12 +386,14 @@ def classify_tracklet_features(
     cluster_meta.update(
         {
             "two_distinct_clusters_supported": supported,
+            "used_k3_outlier_guard": used_k3_guard,
             "silhouette_score": round(silhouette, 4),
             "inter_centroid_distance": round(inter_dist, 3),
             "team_a_centroid_lab": [round(float(v), 2) for v in c_a],
             "team_b_centroid_lab": [round(float(v), 2) for v in c_b],
             "team_a_spread": round(spread_a, 3),
             "team_b_spread": round(spread_b, 3),
+            "inlier_tracklets_count": int(np.sum(inlier_mask)),
         }
     )
 
@@ -329,11 +403,6 @@ def classify_tracklet_features(
             f"inter_dist={inter_dist:.2f} < {config.min_inter_centroid_distance}). "
             "Conservative fallback: marking tracklets as unknown."
         )
-
-    # Outlier thresholds per cluster combine absolute LAB floor + robust spread multiplier.
-    # Uses IQR/MAD-like median spread so extreme outlier kits don't pull their own threshold way up.
-    thresh_a = max(config.outlier_distance_abs, config.outlier_spread_multiplier * max(spread_a, 6.0))
-    thresh_b = max(config.outlier_distance_abs, config.outlier_spread_multiplier * max(spread_b, 6.0))
 
     feat_lookup = {tid: idx for idx, tid in enumerate(eligible_ids)}
 

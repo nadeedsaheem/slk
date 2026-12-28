@@ -150,3 +150,53 @@ def test_run_team_classification_end_to_end_and_contact_sheet(tmp_path: Path) ->
     assert (out_dir / "team_classifications.jsonl").exists()
     assert (out_dir / "team_summary.json").exists()
     assert (out_dir / "team_contact_sheet.jpg").exists()
+
+
+def test_minority_green_referees_become_outliers_not_team_a() -> None:
+    """Regression test matching real eFootball clip: 10 orange + 10 navy + 3 green refs/GKs."""
+    cfg = TeamClassifierConfig(
+        min_cluster_silhouette=0.30,
+        min_inter_centroid_distance=14.0,
+        outlier_distance_abs=35.0,
+        min_team_cluster_ratio=0.15,
+    )
+
+    def _entry(tid: int, bgr: tuple[int, int, int]) -> dict:
+        crop = _make_kit_crop(bgr)
+        f = extract_torso_features(crop, f"c_{tid}", 0.9, cfg)
+        assert f is not None
+        return {
+            "scene_segment_id": 0,
+            "track_id": tid,
+            "crops_used": 4,
+            "feature_lab": f.masked_lab,
+            "raw_feature_lab": f.raw_lab,
+            "representative_bgr": [int(v) for v in f.raw_bgr_mean],
+            "mean_green_fraction": f.green_pixel_fraction,
+            "green_fallback_crops": int(f.used_unmasked_fallback),
+        }
+
+    data = {}
+    for i in range(10):
+        data[f"orange_{i}"] = _entry(i, (20, 110 + (i % 3) * 8, 235))
+    for i in range(10):
+        data[f"navy_{i}"] = _entry(100 + i, (135 + (i % 3) * 10, 40, 25))
+    for i in range(3):
+        # Bright mint-green referee/GK minority cluster
+        data[f"green_ref_{i}"] = _entry(200 + i, (110, 245, 70))
+
+    results, meta = classify_tracklet_features(data, cfg)
+    assert meta["two_distinct_clusters_supported"] is True
+    assert meta["used_k3_outlier_guard"] is True
+    by_id = {r.tracklet_id: r for r in results}
+
+    orange_labels = {by_id[f"orange_{i}"].team_label for i in range(10)}
+    navy_labels = {by_id[f"navy_{i}"].team_label for i in range(10)}
+    ref_labels = {by_id[f"green_ref_{i}"].team_label for i in range(3)}
+
+    assert len(orange_labels) == 1
+    assert len(navy_labels) == 1
+    assert orange_labels != navy_labels
+    assert orange_labels.pop() in {"team_a", "team_b"}
+    assert navy_labels.pop() in {"team_a", "team_b"}
+    assert ref_labels == {"outlier"}
