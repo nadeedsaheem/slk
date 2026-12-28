@@ -364,12 +364,26 @@ def _select_diverse_top_crops(
     return selected
 
 
-def _resolve_crop_path(crop_row: dict[str, Any], provenance_dir: Path) -> Path:
-    raw = str(crop_row.get("crop_path", "")).strip()
-    path = Path(raw)
-    if path.is_absolute() or path.exists():
+def _resolve_crop_path(crop_row: dict[str, Any], provenance_dir: Path) -> Path | None:
+    raw = crop_row.get("saved_path") or crop_row.get("crop_path")
+    if not raw:
+        return None
+    path = Path(str(raw).strip())
+    if path.exists():
         return path
-    return provenance_dir / path
+    rel_to_prov = provenance_dir / path
+    if rel_to_prov.exists():
+        return rel_to_prov
+    if not path.is_absolute():
+        return rel_to_prov
+    return path
+
+
+def _extract_crop_quality_score(crop_row: dict[str, Any]) -> float:
+    nested = crop_row.get("quality")
+    if isinstance(nested, dict) and "quality_score" in nested:
+        return float(nested["quality_score"])
+    return float(crop_row.get("quality_score", crop_row.get("overall_quality", 0.0)))
 
 
 def _compute_crop_pairwise_scores(
@@ -768,7 +782,11 @@ def extract_reid_embeddings(
     raw_rows = _read_jsonl(prov_path)
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in raw_rows:
+        if "selected_for_tracklet" in row and not row["selected_for_tracklet"]:
+            continue
         if "selected" in row and not row["selected"]:
+            continue
+        if not (row.get("saved_path") or row.get("crop_path")):
             continue
         grouped[str(row["tracklet_id"])].append(row)
 
@@ -796,7 +814,7 @@ def extract_reid_embeddings(
         missing_count = 0
         for row in rows:
             img_path = _resolve_crop_path(row, prov_path.parent)
-            if not img_path.exists():
+            if img_path is None or not img_path.exists():
                 missing_count += 1
                 continue
             img = cv2.imread(str(img_path), cv2.IMREAD_COLOR)
@@ -834,7 +852,7 @@ def extract_reid_embeddings(
         embs = np.vstack(batch_chunks).astype(np.float32)
 
         qualities = np.asarray(
-            [float(r.get("quality_score", r.get("overall_quality", 0.0))) for r in loaded_rows],
+            [_extract_crop_quality_score(r) for r in loaded_rows],
             dtype=np.float32,
         )
         centroid, included_mask, weights = _compute_quality_weighted_centroid(

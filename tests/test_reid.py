@@ -170,9 +170,9 @@ def test_extract_reid_embeddings_end_to_end(tmp_path: Path) -> None:
                     "track_id": tid,
                     "source_frame_index": 1800 + idx * 10,
                     "timestamp_sec": (1800 + idx * 10) / 30.0,
-                    "crop_path": str(crop_file),
-                    "quality_score": q,
-                    "selected": True,
+                    "saved_path": str(crop_file),
+                    "selected_for_tracklet": True,
+                    "quality": {"quality_score": q},
                 }
             )
 
