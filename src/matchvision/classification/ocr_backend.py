@@ -81,8 +81,8 @@ class PaddleOCRBackend:
         try:
             # PaddleOCR 2.x signature
             self._engine = PaddleOCR(use_angle_cls=False, lang=self.lang, use_gpu=self.use_gpu, show_log=False)
-        except TypeError:
-            # PaddleOCR 3.x signature fallback
+        except (TypeError, ValueError):
+            # PaddleOCR 3.x signature fallback (raises ValueError on unknown kwargs like use_gpu)
             device = "gpu" if self.use_gpu else "cpu"
             self._engine = PaddleOCR(lang=self.lang, device=device)
 
@@ -93,7 +93,10 @@ class PaddleOCRBackend:
         if image_bgr is None or image_bgr.size == 0:
             return []
 
-        raw = self._engine.ocr(image_bgr, cls=False) if hasattr(self._engine, "ocr") else self._engine.predict(image_bgr)
+        if hasattr(self._engine, "predict"):
+            raw = self._engine.predict(image_bgr)
+        else:
+            raw = self._engine.ocr(image_bgr, cls=False)
         return self._parse_output(raw)
 
     def _parse_output(self, raw: Any) -> list[OCRResult]:
