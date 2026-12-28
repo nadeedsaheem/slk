@@ -1,0 +1,224 @@
+{
+  "match_id": "wc2018_portugal_vs_spain_20180615",
+  "domain": "real_broadcast",
+  "is_template": false,
+  "verification_status": "verified",
+  "teams": [
+    {
+      "team_id": "team_a",
+      "name": "Spain",
+      "side": "away",
+      "primary_kit_color_hex": "#FFFFFF",
+      "gk_kit_color_hex": "#222222"
+    },
+    {
+      "team_id": "team_b",
+      "name": "Portugal",
+      "side": "home",
+      "primary_kit_color_hex": "#B51E23",
+      "gk_kit_color_hex": "#222222"
+    }
+  ],
+  "players": [
+    {
+      "roster_player_id": "wc2018_esp_01",
+      "global_player_id": "gp_wc2018_esp_01_de_gea",
+      "full_name": "David de Gea",
+      "jersey_number": 1,
+      "team_id": "team_a",
+      "role": "goalkeeper",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_esp_04",
+      "global_player_id": "gp_wc2018_esp_04_nacho",
+      "full_name": "Nacho",
+      "jersey_number": 4,
+      "team_id": "team_a",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_esp_03",
+      "global_player_id": "gp_wc2018_esp_03_pique",
+      "full_name": "Gerard Pique",
+      "jersey_number": 3,
+      "team_id": "team_a",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_esp_15",
+      "global_player_id": "gp_wc2018_esp_15_ramos",
+      "full_name": "Sergio Ramos",
+      "jersey_number": 15,
+      "team_id": "team_a",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_esp_18",
+      "global_player_id": "gp_wc2018_esp_18_alba",
+      "full_name": "Jordi Alba",
+      "jersey_number": 18,
+      "team_id": "team_a",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_esp_05",
+      "global_player_id": "gp_wc2018_esp_05_busquets",
+      "full_name": "Sergio Busquets",
+      "jersey_number": 5,
+      "team_id": "team_a",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_esp_08",
+      "global_player_id": "gp_wc2018_esp_08_koke",
+      "full_name": "Koke",
+      "jersey_number": 8,
+      "team_id": "team_a",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_esp_21",
+      "global_player_id": "gp_wc2018_esp_21_david_silva",
+      "full_name": "David Silva",
+      "jersey_number": 21,
+      "team_id": "team_a",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_esp_22",
+      "global_player_id": "gp_wc2018_esp_22_isco",
+      "full_name": "Isco",
+      "jersey_number": 22,
+      "team_id": "team_a",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_esp_06",
+      "global_player_id": "gp_wc2018_esp_06_iniesta",
+      "full_name": "Andres Iniesta",
+      "jersey_number": 6,
+      "team_id": "team_a",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_esp_19",
+      "global_player_id": "gp_wc2018_esp_19_diego_costa",
+      "full_name": "Diego Costa",
+      "jersey_number": 19,
+      "team_id": "team_a",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_por_01",
+      "global_player_id": "gp_wc2018_por_01_rui_patricio",
+      "full_name": "Rui Patricio",
+      "jersey_number": 1,
+      "team_id": "team_b",
+      "role": "goalkeeper",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_por_21",
+      "global_player_id": "gp_wc2018_por_21_cedric",
+      "full_name": "Cedric Soares",
+      "jersey_number": 21,
+      "team_id": "team_b",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_por_03",
+      "global_player_id": "gp_wc2018_por_03_pepe",
+      "full_name": "Pepe",
+      "jersey_number": 3,
+      "team_id": "team_b",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_por_06",
+      "global_player_id": "gp_wc2018_por_06_jose_fonte",
+      "full_name": "Jose Fonte",
+      "jersey_number": 6,
+      "team_id": "team_b",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_por_05",
+      "global_player_id": "gp_wc2018_por_05_guerreiro",
+      "full_name": "Raphael Guerreiro",
+      "jersey_number": 5,
+      "team_id": "team_b",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_por_14",
+      "global_player_id": "gp_wc2018_por_14_william_carvalho",
+      "full_name": "William Carvalho",
+      "jersey_number": 14,
+      "team_id": "team_b",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_por_08",
+      "global_player_id": "gp_wc2018_por_08_moutinho",
+      "full_name": "Joao Moutinho",
+      "jersey_number": 8,
+      "team_id": "team_b",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_por_11",
+      "global_player_id": "gp_wc2018_por_11_bernardo_silva",
+      "full_name": "Bernardo Silva",
+      "jersey_number": 11,
+      "team_id": "team_b",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_por_16",
+      "global_player_id": "gp_wc2018_por_16_bruno_fernandes",
+      "full_name": "Bruno Fernandes",
+      "jersey_number": 16,
+      "team_id": "team_b",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_por_17",
+      "global_player_id": "gp_wc2018_por_17_guedes",
+      "full_name": "Goncalo Guedes",
+      "jersey_number": 17,
+      "team_id": "team_b",
+      "role": "outfield",
+      "is_starter": true
+    },
+    {
+      "roster_player_id": "wc2018_por_07",
+      "global_player_id": "gp_wc2018_por_07_ronaldo",
+      "full_name": "Cristiano Ronaldo",
+      "jersey_number": 7,
+      "team_id": "team_b",
+      "role": "outfield",
+      "is_starter": true
+    }
+  ],
+  "timeline_events": [],
+  "notes": "2018 FIFA World Cup Group B (15 June 2018, Sochi) Portugal vs. Spain starting XIs (22 players, including both goalkeepers). No substitutions occur in this opening ~60s clip. Referees, assistant referees, and coaches are excluded. team_a=Spain (white), team_b=Portugal (red) matches M4.3 classifier output."
+}
