@@ -172,41 +172,103 @@ def _detect_contamination_flags(
     return sorted(set(flags))
 
 
+def _extract_jersey_candidate_numbers(record: dict[str, Any] | None) -> tuple[set[int], set[int], int | None]:
+    """Return (all_candidate_numbers, conflicting_numbers, winning_number) from an M4.4 record."""
+    if not record or not isinstance(record, dict):
+        return set(), set(), None
+
+    def _safe_int(val: Any) -> int | None:
+        try:
+            if val is None or isinstance(val, bool):
+                return None
+            return int(str(val).strip())
+        except (ValueError, TypeError):
+            return None
+
+    conflicting: set[int] = set()
+    raw_conf = record.get("conflicting_numbers")
+    if isinstance(raw_conf, (list, tuple, set)):
+        for item in raw_conf:
+            parsed = _safe_int(item)
+            if parsed is not None:
+                conflicting.add(parsed)
+
+    vote_numbers: dict[int, float] = {}
+    breakdown = record.get("vote_breakdown_by_number")
+    if isinstance(breakdown, dict):
+        for k, meta in breakdown.items():
+            parsed = _safe_int(k)
+            if parsed is None:
+                continue
+            score = 0.0
+            if isinstance(meta, dict):
+                raw_score = meta.get("weighted_vote", meta.get("vote_count", 0.0))
+                try:
+                    score = float(raw_score)
+                except (ValueError, TypeError):
+                    score = 0.0
+            vote_numbers[parsed] = score
+
+    consensus_num = _safe_int(record.get("consensus_number"))
+    all_candidates = set(conflicting) | set(vote_numbers.keys())
+    if consensus_num is not None:
+        all_candidates.add(consensus_num)
+
+    winning_num = consensus_num
+    if winning_num is None and vote_numbers:
+        winning_num = max(vote_numbers.items(), key=lambda kv: (kv[1], kv[0]))[0]
+
+    return all_candidates, conflicting, winning_num
+
+
 def _jersey_relation(
     j_a: dict[str, Any] | None,
     j_b: dict[str, Any] | None,
 ) -> tuple[str, dict[str, Any]]:
-    """Compare two M4.4 jersey records without discarding ambiguous/conflicting reads."""
+    """Compare two M4.4 jersey records using both conflicting_numbers and vote_breakdown_by_number."""
     if not j_a or not j_b:
-        return "no_jersey_data", {"status_a": None, "status_b": None}
+        return "no_jersey_data", {
+            "status_a": None,
+            "status_b": None,
+            "candidate_numbers_a": [],
+            "candidate_numbers_b": [],
+            "shared_candidates": [],
+        }
 
     st_a = str(j_a.get("status", "unresolved"))
     st_b = str(j_b.get("status", "unresolved"))
+    cands_a, conf_a, win_a = _extract_jersey_candidate_numbers(j_a)
+    cands_b, conf_b, win_b = _extract_jersey_candidate_numbers(j_b)
     num_a = j_a.get("consensus_number")
     num_b = j_b.get("consensus_number")
-    conf_a = set(j_a.get("conflicting_numbers", []))
-    conf_b = set(j_b.get("conflicting_numbers", []))
+    shared = sorted(cands_a & cands_b)
+
     info = {
         "status_a": st_a,
         "status_b": st_b,
         "number_a": num_a,
         "number_b": num_b,
+        "winning_number_a": win_a,
+        "winning_number_b": win_b,
         "conflicting_a": sorted(conf_a),
         "conflicting_b": sorted(conf_b),
+        "candidate_numbers_a": sorted(cands_a),
+        "candidate_numbers_b": sorted(cands_b),
+        "shared_candidates": shared,
         "ocr_conf_a": j_a.get("consensus_ocr_confidence", 0.0),
         "ocr_conf_b": j_b.get("consensus_ocr_confidence", 0.0),
     }
 
     if st_a == "resolved" and st_b == "resolved":
-        if num_a is not None and num_b is not None:
-            if int(num_a) == int(num_b):
+        if win_a is not None and win_b is not None:
+            if win_a == win_b:
                 return "resolved_match", info
             return "resolved_conflict", info
 
-    # One resolved, one ambiguous containing the same candidate digit -> cautious support, not proof
-    if st_a == "resolved" and st_b == "ambiguous" and num_a is not None and int(num_a) in conf_b:
+    # One resolved, one ambiguous whose vote breakdown or conflicting digits share the winning number
+    if st_a == "resolved" and st_b == "ambiguous" and win_a is not None and win_a in cands_b:
         return "ambiguous_candidate_support", info
-    if st_b == "resolved" and st_a == "ambiguous" and num_b is not None and int(num_b) in conf_a:
+    if st_b == "resolved" and st_a == "ambiguous" and win_b is not None and win_b in cands_a:
         return "ambiguous_candidate_support", info
 
     if st_a == "ambiguous" or st_b == "ambiguous":
@@ -394,11 +456,11 @@ def _evaluate_pair_evidence(
             decision = "safe_merge"
             confidence = round(min(0.96, 0.80 + 0.05 * max(0.0, min_z)), 4)
             rationale = "same_team_non_overlapping_jersey_match_with_appearance_support"
-        # Path B: Ambiguous jersey candidate support + strong mutual rank -> still cautious (review)
-        elif j_rel == "ambiguous_candidate_support" and is_m1 and min_z >= cfg.min_within_team_z_score:
+        # Path B: Shared jersey candidate with conflicting secondary reading -> ALWAYS human review (never auto-merge)
+        elif j_rel == "ambiguous_candidate_support" and is_m3 and min_z >= cfg.min_z_score_with_jersey_match:
             decision = "ambiguous_review"
-            confidence = round(min(0.82, 0.62 + 0.06 * max(0.0, min_z)), 4)
-            rationale = "strong_mutual_rank_with_ambiguous_jersey_candidate_requires_review"
+            confidence = round(min(0.82, 0.58 + 0.06 * max(0.0, min_z)), 4)
+            rationale = "shared_jersey_candidate_with_conflicting_read_requires_review"
         # Path C: Pure relative ReID (no jersey conflict) — strict mutual top-1 + z-score + margin + multi-crop
         elif (
             is_m1

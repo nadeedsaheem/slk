@@ -10,6 +10,7 @@ import pytest
 
 from matchvision.classification.global_matcher import (
     GlobalMatcherConfig,
+    _jersey_relation,
     run_global_identity_matching,
     tracklets_temporally_overlap,
     verify_no_simultaneous_duplicates,
@@ -253,3 +254,96 @@ def test_contamination_blocks_sideline_fp_and_manual_correction_audit_log(tmp_pa
     current = store.resolve_current_assignments()
     assert current["seg000_trk000158"]["global_player_id"] == "prov_team_b_001"
     assert current["seg000_trk000158"]["history_length"] == 2
+
+
+def test_jersey_relation_regression_cases(tmp_path: Path) -> None:
+    # 1. Shared winning number (#27) in vote_breakdown_by_number with conflicting secondary #21
+    j_t5 = {
+        "status": "resolved",
+        "consensus_number": 27,
+        "conflicting_numbers": [],
+        "vote_breakdown_by_number": {"27": {"vote_count": 2, "weighted_vote": 1.54}},
+        "consensus_ocr_confidence": 0.9124,
+    }
+    j_t158 = {
+        "status": "ambiguous",
+        "consensus_number": None,
+        "conflicting_numbers": [21],
+        "vote_breakdown_by_number": {
+            "27": {"vote_count": 1, "weighted_vote": 0.98},
+            "21": {"vote_count": 1, "weighted_vote": 0.83},
+        },
+        "consensus_ocr_confidence": 0.9838,
+    }
+    rel, info = _jersey_relation(j_t5, j_t158)
+    assert rel == "ambiguous_candidate_support"
+    assert info["winning_number_a"] == 27
+    assert info["winning_number_b"] == 27
+    assert info["conflicting_b"] == [21]
+    assert info["shared_candidates"] == [27]
+
+    # 2. Different resolved jersey numbers -> hard conflict
+    rel_diff, _ = _jersey_relation(
+        {"status": "resolved", "consensus_number": 27},
+        {"status": "resolved", "consensus_number": 23},
+    )
+    assert rel_diff == "resolved_conflict"
+
+    # 3. Ambiguous readings without a shared candidate
+    rel_no_share, info_no_share = _jersey_relation(
+        {"status": "resolved", "consensus_number": 10},
+        {
+            "status": "ambiguous",
+            "consensus_number": None,
+            "conflicting_numbers": [21],
+            "vote_breakdown_by_number": {"27": {"vote_count": 1}, "21": {"vote_count": 1}},
+        },
+    )
+    assert rel_no_share == "ambiguous_unresolved"
+    assert info_no_share["shared_candidates"] == []
+
+    # 4. Missing or incomplete jersey evidence (never crashes)
+    assert _jersey_relation(None, j_t5)[0] == "no_jersey_data"
+    assert _jersey_relation({}, {"status": "ambiguous", "conflicting_numbers": ["bad", None]})[0] == "no_jersey_data"
+    assert _jersey_relation({"status": "unresolved"}, {"status": "ambiguous", "conflicting_numbers": ["bad", None]})[0] == "ambiguous_unresolved"
+
+    # 5. End-to-end routing: T5 <-> T158 routes to ambiguous_review (NOT auto-merge!) even when min_z < 1.25
+    tracklets = [
+        {"tracklet_id": "seg000_trk000005", "scene_segment_id": 0, "track_id": 5, "start_frame": 1802, "end_frame": 2007, "active_frame_count": 60},
+        {"tracklet_id": "seg000_trk000158", "scene_segment_id": 0, "track_id": 158, "start_frame": 2449, "end_frame": 2527, "active_frame_count": 40},
+        {"tracklet_id": "seg000_trk000090", "scene_segment_id": 0, "track_id": 90, "start_frame": 1802, "end_frame": 1900, "active_frame_count": 40},
+        {"tracklet_id": "seg000_trk000091", "scene_segment_id": 0, "track_id": 91, "start_frame": 1910, "end_frame": 2000, "active_frame_count": 40},
+    ]
+    teams = [{"tracklet_id": t["tracklet_id"], "team_label": "team_b", "confidence": 0.95} for t in tracklets]
+    jerseys = [
+        {"tracklet_id": "seg000_trk000005", **j_t5},
+        {"tracklet_id": "seg000_trk000158", **j_t158},
+        {"tracklet_id": "seg000_trk000090", "status": "unresolved"},
+        {"tracklet_id": "seg000_trk000091", "status": "unresolved"},
+    ]
+    # Keep T5 <-> T158 mutual top-1 with compressed similarity so min_z < 1.25;
+    # keep dummy teammates T90/T91 mutually far apart so they don't merge.
+    embs = {
+        "seg000_trk000005": _unit([0.90, 0.43, 0.0, 0.0]),
+        "seg000_trk000158": _unit([0.89, 0.45, 0.0, 0.0]),
+        "seg000_trk000090": _unit([0.60, 0.0, 0.80, 0.0]),
+        "seg000_trk000091": _unit([0.55, 0.0, 0.0, 0.83]),
+    }
+    trk_p, team_p, jer_p, npz_p, _ = _write_inputs(tmp_path / "in", tracklets, teams, jerseys, embs)
+    summary = run_global_identity_matching(
+        trk_p,
+        team_p,
+        jer_p,
+        npz_p,
+        tmp_path / "out",
+        config=GlobalMatcherConfig(),  # default strict thresholds preserved!
+        investigated_pairs=[(5, 158, "T5 <-> T158 (jersey #27, team_b)")],
+    )
+    pair = summary["investigated_pairs"][0]
+    assert pair["jersey_relation"] == "ambiguous_candidate_support"
+    assert pair["jersey_evidence"]["shared_candidates"] == [27]
+    assert pair["jersey_evidence"]["conflicting_b"] == [21]
+    assert pair["decision"] == "ambiguous_review"
+    assert summary["counts"]["matched_tracklets"] == 0
+    assert summary["temporal_exclusivity_check"]["passed"] is True
+
