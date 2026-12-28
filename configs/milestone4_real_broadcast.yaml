@@ -1,0 +1,33 @@
+# SLK MatchVision - Milestone 4.1 Real Broadcast Config (Portugal vs. Spain, 2018 WC)
+# Uses the three approved broadcast HUD masks (no mobile joystick overlays).
+
+domain: "real_broadcast"
+roster_path: "configs/rosters/real_broadcast_template_roster.json"
+
+tracklets:
+  min_tracklet_frames: 6
+  allowed_classes: ["person"]
+  include_predicted: false
+
+crop_qa:
+  min_width_px: 16
+  min_height_px: 36
+  min_laplacian_var: 25.0
+  blur_norm_ref: 200.0
+  border_margin_px: 2
+  max_peer_overlap_iou: 0.45
+  max_hud_ioa: 0.35
+  crop_padding_ratio: 0.05
+  candidates_per_tracklet: 24
+  max_crops_per_tracklet: 12
+  temporal_bins: 4
+  save_crops: true
+  jpeg_quality: 92
+
+hud_masks:
+  - name: "top_left_scorebug"
+    box_norm: [0.00, 0.00, 0.16, 0.07]
+  - name: "top_right_fifa_logo"
+    box_norm: [0.87, 0.00, 1.00, 0.08]
+  - name: "bottom_right_badge"
+    box_norm: [0.95, 0.86, 1.00, 0.98]

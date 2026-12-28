@@ -1,0 +1,110 @@
+# SLK MatchVision - Milestone 2 & 3 Real Broadcast Config (Portugal vs. Spain, 1,808 frames @ 30 FPS)
+# Preserves raw and HUD-filtered detections separately. Uses identical M3 BoT-SORT+CMC settings.
+
+paths:
+  output_dir: "/content/drive/MyDrive/SA/outputs/m4_7_evaluation/real_broadcast/m2"
+  log_dir: "/content/drive/MyDrive/SA/logs"
+
+logging:
+  level: "INFO"
+  log_to_file: true
+  log_filename: "real_broadcast_portugal.log"
+
+preprocessing:
+  target_fps: 30.0
+  fps_tolerance: 0.25
+  force_reencode: false
+  vfr_probe_packets: 300
+  vfr_jitter_threshold_ratio: 0.05
+  video_codec: "libx264"
+  preset: "fast"
+  crf: 16
+  strip_audio: true
+  output_filename_suffix: "_30fps_cfr.mp4"
+
+scene_filter:
+  enabled: true
+  analysis_width: 320
+  dark_brightness_threshold: 12.0
+  hsv_green_low: [32, 35, 35]
+  hsv_green_high: [88, 255, 255]
+  # Real wide broadcast shots include upper stadium stands, so lower green threshold than mobile game
+  min_green_ratio_gameplay: 0.25
+  min_green_ratio_uncertain: 0.12
+  scene_cut_diff_threshold: 38.0
+  check_popup_panels: false
+  min_segment_frames: 15
+  hud_mask_iou_threshold: 0.5
+  # Approved three broadcast watermark masks (bottom touchline intentionally unmasked)
+  hud_masks:
+    - name: "top_left_scorebug"
+      box_norm: [0.00, 0.00, 0.16, 0.07]
+    - name: "top_right_fifa_logo"
+      box_norm: [0.87, 0.00, 1.00, 0.08]
+    - name: "bottom_right_badge"
+      box_norm: [0.95, 0.86, 1.00, 0.98]
+
+detection:
+  model_name: "yolo11s.pt"
+  device: "auto"
+  imgsz: 960
+  conf_threshold: 0.25
+  iou_threshold: 0.45
+  batch_size: 8
+  half: true
+  frame_stride: 1
+  class_map:
+    0: "person"
+    32: "sports_ball"
+  process_states: ["active_gameplay", "uncertain"]
+  filter_hud_detections: true
+  save_annotated_video: true
+  annotated_video_filename: "annotated_preview.mp4"
+  annotated_max_frames: 900
+  draw_hud_masks: true
+
+tracking:
+  tracker: "botsort"
+  track_class_names: ["person"]
+  use_hud_filtered: false
+  track_high_thresh: 0.50
+  track_low_thresh: 0.25
+  new_track_thresh: 0.55
+  match_iou_thresh: 0.25
+  second_match_iou_thresh: 0.15
+  unconfirmed_match_iou_thresh: 0.20
+  min_hits: 3
+  track_buffer_sec: 1.0
+  max_frame_gap: 3
+  reset_on_scene_cut: true
+  uncertain_policy: "track_without_new"
+  max_uncertain_duration_sec: 2.0
+  cmc_enabled: true
+  cmc_downscale: 2.0
+  cmc_max_features: 300
+  cmc_min_features: 20
+  cmc_ransac_reproj_thresh: 3.0
+  cmc_min_inliers: 12
+  cmc_min_inlier_ratio: 0.45
+  cmc_max_translation_px: 120.0
+  cmc_max_rotation_deg: 10.0
+  cmc_scale_min: 0.85
+  cmc_scale_max: 1.15
+  cmc_box_mask_padding_px: 6
+  start_frame: 0
+  end_frame: 1807
+  export_csv: true
+  include_lost_in_jsonl: true
+  include_lost_in_csv: false
+  save_annotated_video: true
+  annotated_video_filename: "botsort_tracked_preview.mp4"
+  annotated_start_frame: 0
+  annotated_max_frames: 1808
+  trail_length: 30
+  draw_lost_tracks: false
+
+evaluation:
+  domain: "real_broadcast"
+  iou_threshold: 0.5
+  expected_min_persons: 6
+  expected_max_persons: 28

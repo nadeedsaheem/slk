@@ -1,0 +1,25 @@
+{
+  "match_id": "wc2018_portugal_vs_spain_template",
+  "domain": "real_broadcast",
+  "is_template": true,
+  "verification_status": "unverified_template",
+  "teams": [
+    {
+      "team_id": "team_a",
+      "name": "Portugal (unverified template)",
+      "side": "home",
+      "primary_kit_color_hex": "#B51E23",
+      "gk_kit_color_hex": null
+    },
+    {
+      "team_id": "team_b",
+      "name": "Spain (unverified template)",
+      "side": "away",
+      "primary_kit_color_hex": "#FFFFFF",
+      "gk_kit_color_hex": null
+    }
+  ],
+  "players": [],
+  "timeline_events": [],
+  "notes": "UNVERIFIED TEMPORARY TEMPLATE ONLY for M4.7.2b Stage A (M2->M4.5 diagnostics). Do NOT run formal M4.6 evaluation until replaced with a verified Portugal vs. Spain match roster."
+}
