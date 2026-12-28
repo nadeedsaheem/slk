@@ -80,11 +80,20 @@ class PaddleOCRBackend:
         logger.info("Initializing PaddleOCR (lang=%s, use_gpu=%s)...", self.lang, self.use_gpu)
         try:
             # PaddleOCR 2.x signature
-            self._engine = PaddleOCR(use_angle_cls=False, lang=self.lang, use_gpu=self.use_gpu, show_log=False)
+            self._engine = PaddleOCR(
+                use_angle_cls=False, lang=self.lang, use_gpu=self.use_gpu, show_log=False
+            )
         except (TypeError, ValueError):
-            # PaddleOCR 3.x signature fallback (raises ValueError on unknown kwargs like use_gpu)
+            # PaddleOCR 3.x signature fallback (disable broken OneDNN/PIR & slow doc unwarping)
             device = "gpu" if self.use_gpu else "cpu"
-            self._engine = PaddleOCR(lang=self.lang, device=device)
+            self._engine = PaddleOCR(
+                lang=self.lang,
+                device=device,
+                enable_mkldnn=False,
+                use_doc_orientation_classify=False,
+                use_doc_unwarping=False,
+                use_textline_orientation=False,
+            )
 
     def read_text(self, image_bgr: np.ndarray) -> list[OCRResult]:
         if self._engine is None:
@@ -132,6 +141,53 @@ class PaddleOCRBackend:
         return results
 
 
+class EasyOCRBackend:
+    """Lazy-loaded EasyOCR adapter (PyTorch-based, avoids PaddlePaddle OneDNN issues)."""
+
+    name = "easyocr"
+
+    def __init__(
+        self,
+        lang: str = "en",
+        use_gpu: bool = True,
+        min_confidence: float = 0.35,
+    ) -> None:
+        self.lang = lang
+        self.use_gpu = use_gpu
+        self.min_confidence = min_confidence
+        self._reader: Any = None
+
+    def load(self) -> None:
+        try:
+            import easyocr
+        except ImportError as exc:
+            raise OCRDependencyError(
+                "EasyOCR is not installed. Install it in Google Colab with: pip install easyocr"
+            ) from exc
+
+        logger.info("Initializing EasyOCR (lang=%s, use_gpu=%s)...", self.lang, self.use_gpu)
+        self._reader = easyocr.Reader([self.lang], gpu=self.use_gpu, verbose=False)
+
+    def read_text(self, image_bgr: np.ndarray) -> list[OCRResult]:
+        if self._reader is None:
+            self.load()
+        if image_bgr is None or image_bgr.size == 0:
+            return []
+
+        raw = self._reader.readtext(image_bgr)
+        results: list[OCRResult] = []
+        for entry in raw:
+            if not isinstance(entry, (list, tuple)) or len(entry) < 3:
+                continue
+            quad, text, conf = entry[0], str(entry[1]).strip(), float(entry[2])
+            if conf < self.min_confidence or not text:
+                continue
+            results.append(
+                OCRResult(text=text, confidence=round(conf, 4), bbox_xyxy=_quad_to_xyxy(quad))
+            )
+        return results
+
+
 def create_ocr_backend(
     backend_name: str = "paddleocr",
     lang: str = "en",
@@ -142,4 +198,8 @@ def create_ocr_backend(
     normalized = backend_name.lower().strip()
     if normalized == "paddleocr":
         return PaddleOCRBackend(lang=lang, use_gpu=use_gpu, min_confidence=min_confidence)
-    raise ValueError(f"Unsupported OCR backend '{backend_name}'. Supported: ('paddleocr',).")
+    if normalized == "easyocr":
+        return EasyOCRBackend(lang=lang, use_gpu=use_gpu, min_confidence=min_confidence)
+    raise ValueError(
+        f"Unsupported OCR backend '{backend_name}'. Supported: ('paddleocr', 'easyocr')."
+    )
